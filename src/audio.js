@@ -1,0 +1,6 @@
+export class AudioEngine{
+ constructor(){this.enabled=false;try{this.enabled=localStorage.getItem('beacon-sound')==='on';}catch{}this.ctx=null;}
+ unlock(){if(!this.enabled)return;this.ctx??=new (window.AudioContext||window.webkitAudioContext)();this.ctx.resume().catch(()=>{});}
+ toggle(){this.enabled=!this.enabled;try{localStorage.setItem('beacon-sound',this.enabled?'on':'off');}catch{}if(this.enabled)this.unlock();else this.ctx?.suspend();return this.enabled;}
+ boom(){if(!this.enabled)return;this.unlock();const c=this.ctx,t=c.currentTime,osc=c.createOscillator(),gain=c.createGain();osc.type='sine';osc.frequency.setValueAtTime(110,t);osc.frequency.exponentialRampToValueAtTime(32,t+.32);gain.gain.setValueAtTime(.35,t);gain.gain.exponentialRampToValueAtTime(.001,t+.45);osc.connect(gain).connect(c.destination);osc.start(t);osc.stop(t+.46);const buffer=c.createBuffer(1,c.sampleRate*.23,c.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);const noise=c.createBufferSource(),filter=c.createBiquadFilter(),ng=c.createGain();noise.buffer=buffer;filter.type='lowpass';filter.frequency.value=950;ng.gain.value=.12;noise.connect(filter).connect(ng).connect(c.destination);noise.start();}
+}

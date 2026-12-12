@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b242b">
+  <title>最后的灯塔 · Last Beacon V2.0</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='48'%3E⚓%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <canvas id="world" aria-label="三维海岛塔防战场"></canvas>
+
+  <header>
+    <div class="brand">
+      <span class="mark">♜</span>
+      <div>LAST BEACON<small>最后的灯塔 / 守望者 V2.0</small></div>
+    </div>
+    <div class="resources">
+      <div>
+        <small>灯塔完整度</small>
+        <strong id="hp">100<span>%</span></strong>
+        <i id="health-bar"></i>
+      </div>
+      <button id="repair">
+        <b>修复灯塔</b>
+        <small id="repair-cost">+15点 · ◇ 30</small>
+        <small id="repair-state">已完好</small>
+      </button>
+      <div>
+        <small>可用零件</small>
+        <strong id="parts">220</strong>
+      </div>
+      <div>
+        <small>电网负载</small>
+        <strong id="load">3 <span>/ 12</span></strong>
+      </div>
+    </div>
+    <button id="levels-btn" class="pill-btn" aria-label="选择关卡与星级">关卡 1 · ★ 0/18</button>
+    <select id="map-selector" class="pill-btn map-selector" aria-label="选择海岛地图"></select>
+    <button id="reroll-map" class="round" title="随机换一张海岛" aria-label="随机换一张海岛">🎲</button>
+    <button id="help-button" class="round" aria-label="玩法说明">?</button>
+    <button id="sound" class="round" aria-label="开启音效">♪</button>
+    <button id="restart" class="round" aria-label="重新开局">↻</button>
+  </header>
+
+  <aside class="wave-panel">
+    <div class="eyebrow"><i id="phase-dot"></i><span id="phase">退潮 · 布防阶段</span></div>
+    <div class="stage-meta">
+      <span id="stage-badge">第1关 · 初夜守望</span>
+      <span id="map-badge">守望者浅滩</span>
+      <span id="mutator-badge" hidden></span>
+      <span id="night-badge" hidden>☾ 夜战视野</span>
+    </div>
+    <div class="wave-num"><b id="wave">01</b><span id="wave-cap">/ 10<br>潮水</span></div>
+    <h1 id="wave-title">海风尚且温柔</h1>
+    <div class="segments" id="segments"></div>
+    <div id="challenge-pill">三星挑战：修复灯塔不超过 1 次</div>
+    <p id="forecast">下一波来袭</p>
+    <div id="weather-badge" hidden></div>
+    <div id="enemy-forecast"></div>
+    <p id="wave-delta"></p>
+    <div id="fleet-strip" hidden></div>
+    <p class="hint" id="wave-hint">退潮不限时。准备好再迎接潮水。</p>
+    <div class="mini-tools">
+      <button id="quality">画质 高</button>
+      <button id="speed">1×</button>
+      <button id="pause" aria-label="暂停战斗">Ⅱ</button>
+    </div>
+  </aside>
+
+  <div class="camera-tools">
+    <button id="zoom-in" aria-label="放大场景">＋</button>
+    <span id="zoom-value">1.0×</span>
+    <button id="zoom-out" aria-label="缩小场景">－</button>
+    <button id="overview">全岛视角</button>
+  </div>
+
+  <button id="boss-bar" hidden></button>
+  <button id="last-enemy" hidden></button>
+  <div id="pad-controls"></div>
+  <div id="world-labels">
+    <span id="entry-label" class="map-label">潮汐入口 <b>↗</b></span>
+    <span id="entry-label-2" class="map-label" hidden>南路入口 <b>↖</b></span>
+    <span id="tower-label" class="map-label lighthouse-label">守望者 <small>THE WATCHER</small></span>
+    <span id="keeper-pill" hidden></span>
+  </div>
+  <button id="next" class="primary lighthouse-next"><span>准备好，迎接下一波潮水</span><b>→</b></button>
+  <button id="open-draft-btn" class="draft-pill" hidden>✦ 挑选海岸增援</button>
+  <div id="guide-banner" hidden><b id="guide-step">1/3</b><span id="guide-text"></span><button id="guide-close" aria-label="跳过新手指导">跳过指导</button></div>
+  <aside id="tip-card" hidden></aside>
+  <svg id="retreat-svg" aria-hidden="true" hidden><line id="retreat-line" x1="0" y1="0" x2="0" y2="0"></line></svg>
+  <div id="hover-tip" hidden></div>
+  <div id="controls-hint" hidden><span>左键：建塔 / 升级</span><span>Shift：建造栏</span><span>WASD：控小人（残血回塔）</span><span>O / F：灯塔技能</span><button id="controls-hint-close" aria-label="隐藏操作提示">×</button></div>
+  <div id="world-cues" aria-hidden="true"></div>
+  <div id="damage-vignette" aria-hidden="true"></div>
+  <div id="toast" role="status"></div>
+  <div id="aim-hint" hidden>点击道路释放聚光 · Esc / 右键取消 <button id="cancel-aim">取消瞄准</button></div>
+  <aside id="selection" class="selection" hidden></aside>
+
+  <button id="dock-toggle" class="dock-toggle" aria-label="展开建造器械栏">⚙ 建造器械 <kbd>Shift</kbd></button>
+  <footer>
+    <section id="build-dock" class="dock collapsed">
+      <div class="dock-heading">
+        <span>沿路筑起防线 <small id="build-hint">先选器械，再点空基座</small></span>
+        <button id="dock-collapse" class="dock-collapse" aria-label="收起建造栏">收起 [Shift]</button>
+      </div>
+      <div class="build-list" id="build-list"></div>
+    </section>
+    <section class="commands">
+      <div class="skills">
+        <button id="beam"><b>◐</b><span>航灯照明</span><small>塔前减速15%</small></button>
+        <button id="overdrive"><b>ϟ</b><span>守望超频</span><small>攻速+80%</small></button>
+        <button id="strike"><b>✧</b><span>守望聚光</span><small>范围真实伤害</small></button>
+      </div>
+      <div class="utility">
+        <button id="expand">电网 +6 <small>◇ 100</small></button>
+      </div>
+    </section>
+  </footer>
+
+  <dialog id="levels">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">CAMPAIGN &amp; CHALLENGES</span>
+        <h2>选择海域与特殊挑战</h2>
+      </div>
+      <div class="save-summary">
+        <strong id="save-stars">★ 0 / 18</strong>
+        <small id="save-medals">守望勋章 0 · 额外补给 +0</small>
+      </div>
+    </div>
+    <p class="dialog-sub">六种夜潮规则可搭配 4 座风格迥异的海岛与随机海域玩法（退潮三选一援船/词条 + 每波海况/护航船）。</p>
+    <div class="random-mode-bar">
+      <button id="toggle-random-mode" class="pill-btn">随机海域玩法：开启</button>
+      <div id="map-picker" class="map-picker"></div>
+    </div>
+    <div id="levels-grid" class="levels-grid"></div>
+    <div class="levels-footer">
+      <button id="reset-save" class="danger-ghost">重置本地存档</button>
+      <button id="close-levels" class="primary">回到防线 →</button>
+    </div>
+  </dialog>
+
+  <dialog id="help">
+    <span class="eyebrow">THE KEEPER'S HANDBOOK</span>
+    <h2>守住十次潮水，<br>让主灯再次亮起。</h2>
+    <p>退潮和涨潮时都可安装、升级、拆除及修复，操作不会暂停战斗。3级可选择两条互斥专精分支，配合六关规则与无尽潮汐挑战。</p>
+    <div class="help-grid">
+      <p><b>01 / 器械与分支</b>Shift 展开/收起左下角建造栏；1–6 选择器械；Lv2 升 Lv3 可选两条专精分支。</p>
+      <p><b>02 / 守塔小人</b>WASD / 方向键自由跑动，靠近怪物自动挥木棍击退；血量≤15请回灯塔躲避并回血；0血扣20零件并在灯塔2秒后复活。</p>
+      <p><b>03 / 经营与星级</b>每波守住零件厂产 8/24/48/80 零件（限建1座）；30零件修塔15%；1★通关10波，2–3★看完整度与挑战。</p>
+      <p><b>04 / 技能与兼容</b>O 超频、F 聚光、Esc 取消；滚轮/双指缩放。若不支持 WebGL 或加 ?view=2d 自动切至 2D 视图。</p>
+    </div>
+    <div class="help-actions">
+      <button id="replay-tutorial" class="pill-btn">重看新手指导</button>
+      <button id="close-help" class="primary">回到海岛 →</button>
+    </div>
+  </dialog>
+
+  <dialog id="result">
+    <span class="eyebrow" id="result-label">THE LIGHT REMAINS</span>
+    <div id="result-stars" class="result-stars" hidden>☆☆☆</div>
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <div id="result-breakdown" class="result-breakdown" hidden></div>
+    <p id="result-reward" class="result-reward" hidden></p>
+    <div class="result-actions">
+      <button id="continue-endless" class="primary" hidden>继续无尽潮汐 →</button>
+      <button id="next-level" class="primary" hidden>挑战下一关 →</button>
+      <button id="again" class="primary">再守一夜 →</button>
+      <button id="open-levels">选择关卡</button>
+      <button id="view-island">留在海岛</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm">
+    <span class="eyebrow">A NEW WATCH</span>
+    <h2>重新开始本关？</h2>
+    <p>当前器械、零件、完整度和波次将重置，已保存的历史星级记录不会丢失。</p>
+    <div class="confirm-actions">
+      <button id="keep">继续守望</button>
+      <button id="reset-confirm" class="primary">重新开局 →</button>
+    </div>
+  </dialog>
+
+  <dialog id="draft-dialog">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">TIDE RETREAT · 随机增援三选一</span>
+        <h2 id="draft-title">潮水退去，选择海岸增援</h2>
+      </div>
+      <div class="save-summary">
+        <strong id="draft-parts">◇ 220</strong>
+        <small id="draft-boats">当前援船 0 艘</small>
+      </div>
+    </div>
+    <p class="dialog-sub">挑 1 项带入下一波涨潮（也可按 1 / 2 / 3 快速选择，或先关闭查看海岛防线）。</p>
+    <div id="draft-cards" class="draft-grid"></div>
+    <div class="levels-footer">
+      <button id="draft-reroll" class="pill-btn">刷新选项 ◇ 15</button>
+      <button id="draft-skip" class="danger-ghost">先看看防线</button>
+    </div>
+  </dialog>
+
+  <dialog id="bestiary">
+    <span class="eyebrow">FIELD NOTES / 潮汐图鉴</span>
+    <div id="enemy-detail"></div>
+    <button id="close-bestiary" class="primary">回到守望 →</button>
+  </dialog>
+
+  <div id="loading">正在抵达海岛…</div>
+  <script type="module" src="src/app.js?v=v2"></script>
+</body>
+</html>
