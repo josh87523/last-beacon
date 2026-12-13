@@ -242,7 +242,7 @@ export const DRAFT_CARDS = Object.freeze([
     name: '词条 · 守塔猛击',
     tag: '小人强化',
     icon: '🪵',
-    desc: '守塔小人木棍伤害 +10、击退距离 ×1.5，并附带 60% 横扫溅射。',
+    desc: '守塔小人木棍伤害 +5、踉跄减速延长至 0.8 秒，并附带 60% 横扫溅射。',
     maxStacks: 1,
   }),
   Object.freeze({
