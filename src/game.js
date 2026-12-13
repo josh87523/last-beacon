@@ -45,28 +45,45 @@ export const KEEPER_CONFIG = Object.freeze({
   maxHp: 50,
   lowHp: 15,
   speed: 4.5,
-  meleeRange: 1.55,
-  meleeDamage: 14,
-  meleeInterval: 0.55,
-  knockback: 0.85,
-  bossKnockback: 0.25,
-  contactRange: 0.72,
-  bossContactRange: 1.05,
-  invulnDuration: 0.85,
-  healRate: 14,
+  meleeRange: 1.15,
+  meleeDamage: 8,
+  meleeInterval: 0.7,
+  furyDamageBonus: 5,
+  staggerSlow: 0.2,
+  staggerDuration: 0.5,
+  furyStaggerDuration: 0.8,
+  knockback: 0,
+  bossKnockback: 0,
+  contactRange: 1.15,
+  bossContactRange: 1.35,
+  pushRange: 0.95,
+  bossPushRange: 1.35,
+  pushSpeed: Object.freeze({
+    green: 5.4,
+    raider: 5.8,
+    healer: 5.4,
+    red: 5.8,
+    jammer: 5.8,
+    shield: 6.8,
+    purple: 6.8,
+    boss: 8.5,
+    normal: 5.4,
+  }),
+  invulnDuration: 0.6,
+  healRate: 10,
   shelterRadius: 1.75,
   deathPenalty: 20,
   respawnTime: 2.0,
   enemyDamage: Object.freeze({
-    green: 6,
-    raider: 7,
-    healer: 8,
-    red: 9,
-    jammer: 9,
-    shield: 11,
-    purple: 13,
-    boss: 18,
-    normal: 6,
+    green: 10,
+    raider: 11,
+    healer: 13,
+    red: 13,
+    jammer: 14,
+    shield: 17,
+    purple: 20,
+    boss: 25,
+    normal: 10,
   }),
 });
 
@@ -621,7 +638,7 @@ export class Game {
 
     if (!inCombat) return;
 
-    // Auto-swing wooden stick with knockback along path
+    // Auto-swing wooden stick with brief stagger slow (no backward knockback)
     if (k.swingCD <= 0) {
       let closest = null;
       let bestDist = Infinity;
@@ -635,16 +652,19 @@ export class Game {
       }
       if (closest) {
         const fury = (this.perks?.keeperFury || 0) > 0;
-        const dmg = KEEPER_CONFIG.meleeDamage + (fury ? 10 : 0);
-        const kbMult = fury ? 1.5 : 1;
+        const dmg = KEEPER_CONFIG.meleeDamage + (fury ? KEEPER_CONFIG.furyDamageBonus : 0);
         k.facing = Math.atan2(closest.x - k.x, closest.z - k.z);
         k.swingCD = KEEPER_CONFIG.meleeInterval;
         k.swingAnim = 0.24;
         this.damage(closest, dmg, 'keeper');
         if (!closest.resolved && !closest.atTower) {
-          const kb = (closest.kind === 'boss' ? KEEPER_CONFIG.bossKnockback : KEEPER_CONFIG.knockback) * kbMult;
-          closest.distance = Math.max(0, closest.distance - kb);
-          Object.assign(closest, this.pathPosition(closest.distance, closest.lane || 0));
+          const resistance = closest.slowFactor ?? ENEMIES[closest.kind]?.slowFactor ?? 1;
+          closest.slowSources ??= {};
+          closest.slowSources['keeper-stagger'] = {
+            strength: KEEPER_CONFIG.staggerSlow * resistance,
+            until: this.elapsed + (fury ? KEEPER_CONFIG.furyStaggerDuration : KEEPER_CONFIG.staggerDuration),
+          };
+          this.refreshSlow(closest);
         }
         if (fury) {
           for (const other of this.enemies) {
@@ -657,8 +677,59 @@ export class Game {
       }
     }
 
-    // Enemy contact damage with brief invulnerability frames
-    if (k.invuln <= 0) {
+    // Monsters push the keeper backward/aside rather than being blocked
+    let totalPushX = 0;
+    let totalPushZ = 0;
+    for (const e of this.enemies) {
+      if (e.resolved || e.hp <= 0) continue;
+      const pReach = e.kind === 'boss' ? KEEPER_CONFIG.bossPushRange : KEEPER_CONFIG.pushRange;
+      const rx = k.x - e.x;
+      const rz = k.z - e.z;
+      const dist = Math.hypot(rx, rz);
+      if (dist <= pReach) {
+        let fx = 0;
+        let fz = 0;
+        if (!e.atTower) {
+          const ahead = this.pathPosition(e.distance + 0.35, e.lane || 0);
+          const tx = ahead.x - e.x;
+          const tz = ahead.z - e.z;
+          const tLen = Math.hypot(tx, tz);
+          if (tLen > 1e-4) {
+            fx = tx / tLen;
+            fz = tz / tLen;
+          }
+        }
+        if (Math.hypot(fx, fz) < 1e-4) {
+          if (dist > 1e-4) {
+            fx = rx / dist;
+            fz = rz / dist;
+          } else {
+            fx = 1;
+            fz = 0;
+          }
+        }
+        const px = fx + (dist > 1e-4 ? (rx / dist) * 0.35 : 0);
+        const pz = fz + (dist > 1e-4 ? (rz / dist) * 0.35 : 0);
+        const pLen = Math.hypot(px, pz) || 1;
+        const speed = KEEPER_CONFIG.pushSpeed[e.kind] ?? KEEPER_CONFIG.pushSpeed.normal;
+        totalPushX += (px / pLen) * speed;
+        totalPushZ += (pz / pLen) * speed;
+      }
+    }
+    const pushMag = Math.hypot(totalPushX, totalPushZ);
+    if (pushMag > 1e-4) {
+      const capped = Math.min(pushMag, 10.0);
+      const scale = capped / pushMag;
+      k.x += totalPushX * scale * dt;
+      k.z += totalPushZ * scale * dt;
+      const clamped = clampPointToMap(this.map, k.x, k.z);
+      k.x = clamped.x;
+      k.z = clamped.z;
+      k.inLighthouse = Math.hypot(k.x - this.lighthouse.x, k.z - this.lighthouse.z) <= KEEPER_CONFIG.shelterRadius;
+    }
+
+    // Enemy contact/retaliation damage with brief invulnerability frames
+    if (!k.inLighthouse && k.invuln <= 0) {
       let attacker = null;
       for (const e of this.enemies) {
         if (e.resolved || e.hp <= 0) continue;
@@ -669,7 +740,7 @@ export class Game {
         }
       }
       if (attacker) {
-        const dmg = KEEPER_CONFIG.enemyDamage[attacker.kind] ?? 6;
+        const dmg = KEEPER_CONFIG.enemyDamage[attacker.kind] ?? 10;
         k.hp = Math.max(0, k.hp - dmg);
         k.invuln = KEEPER_CONFIG.invulnDuration;
         k.hitFlash = 0.28;
