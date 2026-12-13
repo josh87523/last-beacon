@@ -62,17 +62,6 @@ const mapBag = new MapBag(
 
 const resolveMapId = () => (selectedMapMode === 'random' ? mapBag.next() : selectedMapMode);
 
-const initMapSelector = () => {
-  const sel = $('map-selector');
-  if (!sel) return;
-  sel.innerHTML = [
-    '<option value="random">🎲 随机匹配海岛</option>',
-    ...MAP_LIST.map((m) => `<option value="${m.id}">${m.name} · ${m.archetype}</option>`),
-  ].join('');
-  sel.value = selectedMapMode;
-};
-initMapSelector();
-
 const save = new SaveManager();
 const tutorialStorage = !isQA && typeof localStorage !== 'undefined' ? localStorage : null;
 const tutorial = new TutorialController(tutorialStorage);
@@ -139,10 +128,19 @@ let dialogPaused = false;
 let resetSaveConfirmAt = 0;
 let dockExpanded = false;
 let hoverBuildType = null;
-let controlsHintDismissed = false;
+let gridPopoverOpen = false;
 let prevKeeperInLighthouse = game.keeper?.inLighthouse ?? true;
 const pressedKeys = new Set();
 let highlightedEl = null;
+
+function setGridPopover(open) {
+  gridPopoverOpen = !!open;
+  const pop = $('grid-popover');
+  const box = $('load-box');
+  if (pop) pop.hidden = !gridPopoverOpen;
+  if (box) box.classList.toggle('open', gridPopoverOpen);
+}
+setGridPopover(false);
 
 function hideHoverTip() {
   const tip = $('hover-tip');
@@ -167,13 +165,11 @@ function showPadHoverTip(padId, clientX, clientY) {
     return;
   }
   const tower = game.towers.find((t) => t.pad === padId);
-  showHoverTip(
-    tower
-      ? `${TYPES[tower.type].name} Lv${tower.level} · 点击查看 / 升级 / 拆除`
-      : `空基座 #${padId + 1} · 点击选中并安装器械（Shift 展开建造栏）`,
-    clientX,
-    clientY,
-  );
+  if (!tower) {
+    hideHoverTip();
+    return;
+  }
+  showHoverTip(`${TYPES[tower.type].name} Lv${tower.level}`, clientX, clientY);
 }
 
 function setDockExpanded(open) {
@@ -238,9 +234,12 @@ $('pad-controls').addEventListener('pointermove', (e) => {
 });
 $('pad-controls').addEventListener('pointerleave', hideHoverTip);
 
-for (const el of document.querySelectorAll('header,footer,#selection,#dock-toggle,#guide-banner,#controls-hint,#next,#open-draft-btn')) {
+for (const el of document.querySelectorAll('header,footer,#selection,#dock-toggle,#guide-banner,#open-draft-btn')) {
   el.addEventListener('click', (e) => e.stopPropagation());
 }
+document.querySelector('header')?.addEventListener('click', (e) => {
+  if (!e.target.closest('#load-box')) setGridPopover(false);
+});
 
 function renderDraftModal() {
   const draft = game.pendingDraft;
@@ -291,22 +290,18 @@ $('guide-close').onclick = () => {
   tutorial.dismissGuide();
   syncTutorialUI();
 };
-$('controls-hint-close').onclick = () => {
-  controlsHintDismissed = true;
-  syncTutorialUI();
-};
 
-$('segments').innerHTML = Array.from({ length: 10 }, () => '<i></i>').join('');
 $('build-list').innerHTML = Object.entries(TYPES)
   .map(
     ([id, t], i) =>
-      `<button class="build-card" data-type="${id}" title="${t.name}：${t.tag}；价格${t.cost}；${id === 'relay' ? '供电 +3（不耗电）' : `负载 ${t.load}`}"><span class="key">${i + 1}</span><span class="glyph">${t.icon}</span><strong>${t.name}</strong><small>${t.tag}</small><small class="cost">◇ ${t.cost}　${id === 'relay' ? '供电 +3' : `ϟ ${t.load}`}</small></button>`,
+      `<button class="build-card" data-type="${id}" title="${t.name}：${t.tag}；价格${t.cost}；${id === 'relay' ? '供电 +3（不耗电）' : `负载 ${t.load}`}"><span class="key">${i + 1}</span><span class="glyph">${t.icon}</span><strong>${t.name}</strong><small class="cost">◇ ${t.cost}　${id === 'relay' ? '供电 +3' : `ϟ ${t.load}`}</small></button>`,
   )
   .join('');
 
-$('load-box').onclick = () => {
+$('load-box').onclick = (e) => {
+  if (e.target.closest('#grid-popover')) return;
+  setGridPopover(!gridPopoverOpen);
   tutorial.onAction('gridAck', game);
-  toast(`当前电网 ${game.load}/${game.capacity}：攻击塔消耗电力，中继站不耗电并每级扩容 +3 电力上限`);
   syncTutorialUI();
 };
 
@@ -342,18 +337,12 @@ $('build-list').addEventListener('mouseover', (e) => {
   const nextType = b?.dataset.type || null;
   if (nextType !== hoverBuildType) {
     hoverBuildType = nextType;
-    if (!buildType) {
-      $('build-hint').textContent = hoverBuildType && TYPES[hoverBuildType]
-        ? `${TYPES[hoverBuildType].name} · ${TYPES[hoverBuildType].tag}`
-        : '先选器械，再点空基座';
-    }
     refreshLoadPreview();
   }
 });
 $('build-list').addEventListener('mouseout', (e) => {
   if (!$('build-list').contains(e.relatedTarget)) {
     hoverBuildType = null;
-    if (!buildType) $('build-hint').textContent = '先选器械，再点空基座';
     refreshLoadPreview();
   }
 });
@@ -402,6 +391,7 @@ $('world').addEventListener('pointerleave', hideHoverTip);
 
 $('world').addEventListener('click', (e) => {
   hideHoverTip();
+  setGridPopover(false);
   if (gestures.blocked() || document.querySelector('dialog[open]')) return;
   const p = world.point(e.clientX, e.clientY);
   if (!p) return;
@@ -433,6 +423,7 @@ function cancel() {
   selected = null;
   world.setTarget(null, false);
   setDockExpanded(false);
+  setGridPopover(false);
   refresh();
 }
 
@@ -515,7 +506,7 @@ function selection() {
         detailLine = `波中升级：本波仍按 Lv${activeLv}（+${activeOut}）结算，下波起 +${displayOutput}${bonusSuffix}`;
       }
     }
-    panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? `LEVEL ${t.level} / ${limit}` : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${title}</h2><p>${desc}</p><div class="stats"><span>每波产出<b>+${displayOutput}</b></span><span>负载<b>${fStats.load}</b></span><span>${t ? '累计产出' : '价格'}<b>${t ? '+' + (t.produced || 0) : fStats.cost}</b></span></div><div class="tower-callout">每局限建 1 座，拆除返还 85% 但本局不可重建；建在后排安全位收益最高。</div>${t ? `<p>累计付费 ${t.invested} 零件 · 回收 ${sellValue(t)}<br>${detailLine}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '安装后不参与战斗，每守完一波自动发放零件。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装${title}<span>◇ ${fStats.cost}</span></button>`}`;
+    panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? `LEVEL ${t.level} / ${limit}` : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${title}</h2><div class="stats"><span>每波产出<b>+${displayOutput}</b></span><span>负载<b>${fStats.load}</b></span><span>${t ? '累计产出' : '价格'}<b>${t ? '+' + (t.produced || 0) : fStats.cost}</b></span></div><div class="tower-callout">每局限建 1 座，拆后返 85% 不可重建；放后排最安全。</div>${t ? `<p>${detailLine}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '每守完 1 波自动发放零件。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装 · ◇ ${fStats.cost}</button>`}`;
     return;
   }
 
@@ -523,16 +514,16 @@ function selection() {
   let calloutHtml = '';
   if (type === 'relay') {
     statsHtml = `<span>供电<b>+${3 * (t ? t.level : 1)}</b></span><span>耗电<b>0</b></span><span>${t ? '夜战照明' : '价格'}<b>${t ? (DARK.relayRadius + (t.level - 1) * 0.4).toFixed(1) : s.cost}</b></span>`;
-    calloutHtml = '<div class="tower-callout gain">不耗电，反而为全岛电网扩容 +3 电力上限（升级再 +3），供高耗电的电弧塔/迫击炮使用；夜战还可照亮周围敌人。</div>';
+    calloutHtml = '<div class="tower-callout gain">0 耗电，为全岛扩容 +3 电力上限（升级再 +3），夜战可照亮周围。</div>';
   } else if (type === 'arc') {
     statsHtml = `<span>射程<b>${s.range.toFixed(1)}</b></span><span>耗电<b>${s.load}</b></span><span>伤害<b>${Math.round(s.damage)}</b></span>`;
-    calloutHtml = `<div class="tower-callout">高耗电连锁主力（占 ${s.load} 电力）：电弧可连锁弹射最多 3 个目标，对护盾敌人效果显著；电力吃紧时请先建中继站扩容。</div>`;
+    calloutHtml = `<div class="tower-callout">占 ${s.load} 电力 · 电弧连锁 3 目标并高效破盾。</div>`;
   } else if (type === 'net') {
     statsHtml = `<span>射程<b>${s.range.toFixed(1)}</b></span><span>耗电<b>${s.load}</b></span><span>减速<b>${Math.round((s.slow ?? CONFIG.net.slow) * 100)}%</b></span>`;
-    calloutHtml = '<div class="tower-callout warn">0 伤害纯减速控场：自己不打血，请摆在弩炮或电弧塔射程内拖慢敌人；多个减速取最强值且不受超频影响。</div>';
+    calloutHtml = '<div class="tower-callout warn">0 伤害纯减速控场，请配合炮塔打范围输出。</div>';
   }
 
-  panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? 'LEVEL ' + t.level : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${s.name}</h2><p>${s.tag}${type === 'net' ? ' · 离开范围按分支滞留；多个减速取最强值。' : type === 'relay' ? ' · 每级+3电力，并在夜战提供照明视野。' : ''}</p><div class="stats">${statsHtml}</div>${calloutHtml}${t ? `<p>累计付费 ${t.invested} 零件 · 回收 ${sellValue(t)}<br>${s.damage ? '攻击间隔 ' + s.interval.toFixed(2) + '秒 · 射击 ' + t.shots + (t.jammed ? ' · <b style="color:#df88d1">受干扰</b>' : '') : type === 'net' ? '持续减速控制，不受超频影响' : '拆除不能导致电网过载'}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '安装后自动工作，不阻挡道路。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装${s.name}<span>◇ ${s.cost}</span></button>`}`;
+  panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? 'LEVEL ' + t.level : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${s.name}</h2><div class="stats">${statsHtml}</div>${calloutHtml}${t ? `<p>${s.damage ? '间隔 ' + s.interval.toFixed(2) + 's · 射击 ' + t.shots + (t.jammed ? ' · <b style="color:#df88d1">受干扰</b>' : '') : type === 'net' ? '持续减速控制' : '拆除需保留足够电网'}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || s.tag}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装 · ◇ ${s.cost}</button>`}`;
 }
 
 $('selection').addEventListener('click', (e) => {
@@ -672,23 +663,19 @@ function closeDialog(id) {
   refresh();
 }
 
-$('levels-btn').onclick = () => openDialog('levels');
-$('map-badge').onclick = () => openDialog('levels');
-$('map-selector').onchange = (e) => {
-  const nextMode = e.target.value;
-  saveMapMode(nextMode);
-  loadLevel(game.levelId, nextMode);
+$('levels-btn').onclick = () => {
+  setGridPopover(false);
+  openDialog('levels');
 };
-$('reroll-map').onclick = () => {
-  saveMapMode('random');
-  loadLevel(game.levelId, 'random');
-};
+$('challenge-badge').onclick = () => toast(`三星挑战：${game.level.challengeLabel}`);
 $('close-levels').onclick = () => closeDialog('levels');
-$('help-button').onclick = () => openDialog('help');
+$('help-button').onclick = () => {
+  setGridPopover(false);
+  openDialog('help');
+};
 $('close-help').onclick = () => closeDialog('help');
 $('replay-tutorial').onclick = () => {
   closeDialog('help');
-  controlsHintDismissed = false;
   if (game.levelId !== 'stage-1' || game.wave > 0) {
     loadLevel('stage-1');
   }
@@ -747,6 +734,7 @@ function loadLevel(levelId = game.levelId, forcedMapMode = null) {
   selected = null;
   buildType = null;
   setDockExpanded(false);
+  setGridPopover(false);
   pressedKeys.clear();
   speed = 1;
   $('speed').textContent = '1×';
@@ -927,10 +915,6 @@ function refreshForecast(wave) {
         `<button data-enemy="${kind}" class="${kind === 'boss' ? 'boss-warning' : ''}" aria-label="查看${ENEMIES[kind].name}介绍"><span class="enemy-dot" style="color:${ENEMIES[kind].color}"></span>${kind === 'boss' ? portrait(kind).replace('enemy-portrait', 'boss-thumb') + '最终Boss：' : ''}${ENEMIES[kind].name}<b>×${n}</b></button>`,
     )
     .join('');
-  const deltas = Object.entries(spec.counts)
-    .filter(([k, n]) => n > (prev[k] || 0))
-    .map(([k, n]) => `${ENEMIES[k].name} +${n - (prev[k] || 0)}`);
-  $('wave-delta').textContent = deltas.length ? (wave === 1 ? '首波：' : '较上波：') + deltas.join(' · ') : '稳定波次';
 }
 
 $('enemy-forecast').onclick = (e) => {
@@ -945,9 +929,10 @@ $('enemy-forecast').onclick = (e) => {
 };
 $('close-bestiary').onclick = () => closeDialog('bestiary');
 
-$('zoom-in').onclick = () => world.zoomTo(world.zoomLevel + 0.25);
-$('zoom-out').onclick = () => world.zoomTo(world.zoomLevel - 0.25);
-$('overview').onclick = () => world.overview();
+$('overview').onclick = () => {
+  world.overview();
+  refresh();
+};
 $('sound').onclick = () => {
   audio.toggle();
   refresh();
@@ -1052,20 +1037,17 @@ function refresh() {
   refreshForecast(wave);
   refreshEnemyHUD();
 
-  $('levels-btn').textContent = `关卡 ${game.level.order} · ${game.map.name} · ★ ${save.getTotalStars()}/${save.getMaxStars()}`;
-  if ($('map-selector')) $('map-selector').value = selectedMapMode;
-  $('stage-badge').textContent = `第${game.level.order}关 · ${game.level.name}`;
-  $('map-badge').textContent = `${game.map.name}${selectedMapMode === 'random' ? ' · 随机' : ''}`;
-  $('map-badge').title = `${game.map.summary}（点击切换海岛）`;
+  $('levels-btn').textContent = `关卡 ${game.level.order} · ★ ${save.getTotalStars()}/${save.getMaxStars()}`;
   $('mutator-badge').hidden = !game.mutator;
   if (game.mutator) {
     $('mutator-badge').textContent = `✦ ${game.mutator.name}`;
     $('mutator-badge').title = game.mutator.tag;
   }
   const waveWeather = game.getWaveWeather(wave);
-  $('weather-badge').hidden = !game.randomGameplay;
-  if (game.randomGameplay) {
-    $('weather-badge').textContent = `${waveWeather.icon} ${waveWeather.badge}`;
+  const showSpecialWeather = !!(game.randomGameplay && waveWeather && waveWeather.id !== 'calm');
+  $('weather-badge').hidden = !showSpecialWeather;
+  if (showSpecialWeather) {
+    $('weather-badge').textContent = `${waveWeather.icon} ${waveWeather.name}`;
     $('weather-badge').title = waveWeather.summary;
   }
   const fleetChips = [
@@ -1078,7 +1060,9 @@ function refresh() {
   }
   $('open-draft-btn').hidden = !(game.pendingDraft && game.phase === 'build' && !$('draft-dialog').open);
   $('night-badge').hidden = !game.isNight(wave);
-  $('zoom-value').textContent = world.zoomLevel.toFixed(1) + '×';
+  const cameraMoved = Math.abs(world.zoomLevel - 1) > 0.02 || Math.hypot(world.focus?.x || 0, world.focus?.z || 0) > 0.25;
+  $('overview').hidden = !cameraMoved;
+  if (cameraMoved) $('overview').textContent = `↺ ${world.zoomLevel.toFixed(1)}× 全岛`;
   $('sound').classList.toggle('muted', !audio.enabled);
   $('sound').textContent = audio.enabled ? '♫' : '♪';
   $('sound').setAttribute('aria-label', audio.enabled ? '关闭音效' : '开启音效');
@@ -1093,64 +1077,46 @@ function refresh() {
   $('phase').textContent =
     game.phase === 'build'
       ? game.endless
-        ? '无尽退潮 · 布防阶段'
-        : '退潮 · 布防阶段'
+        ? '无尽 · 布防'
+        : '退潮 · 布防'
       : game.phase === 'won'
-        ? '黎明 · 守望成功'
+        ? '守望成功'
         : game.phase === 'lost'
           ? '灯塔失守'
           : game.paused
-            ? '战斗已暂停'
+            ? '已暂停'
             : game.endless
-              ? '无尽涨潮 · 迎敌中'
-              : '涨潮 · 防守阶段';
+              ? '无尽 · 迎敌'
+              : '涨潮 · 防守';
 
   $('wave').textContent = String(wave).padStart(2, '0');
   $('wave-cap').innerHTML = game.endless ? '无尽<br>潮汐' : '/ 10<br>潮水';
-  $('wave-title').textContent = game.endless ? `深海第 ${wave} 波` : names[Math.min(9, wave - 1)];
-  [...$('segments').children].forEach((el, i) => el.classList.toggle('done', i < Math.min(10, game.wave)));
 
   const challengeMet = checkChallenge(game.level, game.summary());
-  $('challenge-pill').textContent = `三星挑战：${game.level.challengeLabel}${challengeMet ? ' ✓' : ' ✕'}`;
-  $('challenge-pill').classList.toggle('met', challengeMet);
-  $('challenge-pill').classList.toggle('failed', !challengeMet);
+  const cBadge = $('challenge-badge');
+  cBadge.textContent = challengeMet ? '★ ✓' : '★';
+  cBadge.title = `三星挑战：${game.level.challengeLabel}${challengeMet ? '（已达成）' : '（未达成）'}`;
+  cBadge.classList.toggle('met', challengeMet);
+  cBadge.classList.toggle('failed', !challengeMet);
 
   $('forecast').textContent =
     game.phase === 'wave'
-      ? `场上 ${game.enemies.length} · 待登场 ${game.unspawned} · ${Math.floor(game.waveTime)}秒`
+      ? `场上 ${game.enemies.length} · 待出 ${game.unspawned}`
       : game.phase === 'build'
-        ? `下一波 ${spec.count} 个目标`
+        ? `下波 ${spec.count} 敌`
         : game.phase === 'won'
-          ? '主灯已点亮，可继续无尽潮汐'
-          : '海潮暂时淹没了守望';
-
-  $('wave-hint').textContent =
-    game.phase === 'build'
-      ? `退潮不限时 · 已守住 ${game.wave} 波${
-          game.lastReward
-            ? game.lastFactoryOutput > 0
-              ? ` · 上波 +${game.lastReward}（零件厂 +${game.lastFactoryOutput}）`
-              : ` · 上波补给 +${game.lastReward}`
-            : ''
-        }`
-      : `游戏小时 ${game.hour.toFixed(1)} · 完整度跨波保留`;
+          ? '主灯已亮'
+          : '灯塔失守';
 
   $('next').hidden = game.phase !== 'build';
   $('next').disabled = game.phase !== 'build';
-  $('next').querySelector('span').textContent =
-    game.phase === 'wave'
-      ? '潮水来袭 · 防线自动迎敌'
-      : game.phase === 'won'
-        ? '十波守望完成'
-        : game.phase === 'lost'
-          ? '灯塔失守 · 请重新开局'
-          : game.endless
-            ? `迎接第 ${game.wave + 1} 波无尽潮汐`
-            : '准备好，迎接下一波潮水';
+  $('next').querySelector('span').textContent = game.endless ? `第 ${game.wave + 1} 波无尽` : '迎接下一波';
 
+  const damaged = game.hp < 100;
   const repairReason = game.repairReason();
-  $('repair').disabled = !!repairReason;
-  $('repair-cost').textContent = `+${CONFIG.repairAmount}点 · ◇ ${CONFIG.repairCost}`;
+  $('repair').hidden = !damaged;
+  $('repair').disabled = !damaged || !!repairReason;
+  $('repair-cost').textContent = `+${CONFIG.repairAmount}% · ◇${CONFIG.repairCost}`;
   $('repair-state').textContent = repairReason || '立即修复';
   $('repair').title = repairReason || `花费${CONFIG.repairCost}零件，恢复${CONFIG.repairAmount}点`;
 
@@ -1164,31 +1130,25 @@ function refresh() {
   $('overdrive').disabled = game.level.overdriveDisabled || game.phase !== 'wave' || game.paused || game.odCD > 0;
   $('overdrive').classList.toggle('active', game.od > 0);
   $('overdrive').querySelector('small').textContent = game.level.overdriveDisabled
-    ? '本关禁用'
+    ? '禁用'
     : game.phase !== 'wave'
-      ? '涨潮时可用'
+      ? ''
       : game.od > 0
-        ? `攻速+80% · ${game.od.toFixed(1)}s`
+        ? `${game.od.toFixed(1)}s`
         : game.odCD > 0
-          ? `冷却 ${Math.ceil(game.odCD)}s`
-          : '攻速+80% · 6s';
+          ? `${Math.ceil(game.odCD)}s`
+          : '攻速+80%';
 
   $('strike').disabled = game.phase !== 'wave' || game.paused || game.strikeCD > 0;
   $('strike').querySelector('small').textContent =
-    game.phase !== 'wave' ? '涨潮时可用' : game.strikeCD > 0 ? `冷却 ${Math.ceil(game.strikeCD)}s` : game.aiming ? '点击道路 · Esc取消' : '60伤害 · 蓄力0.6s';
+    game.phase !== 'wave' ? '' : game.strikeCD > 0 ? `${Math.ceil(game.strikeCD)}s` : game.aiming ? '点道路' : '60真伤';
   $('strike').classList.toggle('active', game.aiming);
 
   $('beam').classList.toggle('active', game.beam);
-  $('beam').querySelector('small').textContent = game.beam ? '已开启 · 照明/减速' : '照明 + 减速15%';
+  $('beam').querySelector('small').textContent = game.beam ? '已开启' : '照明减速';
   $('aim-hint').hidden = !game.aiming;
   if (!game.aiming) world.setTarget(null, false);
 
-  $('entry-label').innerHTML = game.phase === 'build' ? '潮汐入口 <b>↗</b> · 怪从此来' : '潮汐入口 <b>↗</b>';
-  $('build-hint').textContent = buildType
-    ? `${TYPES[buildType].name} · 点击空基座确认`
-    : hoverBuildType && TYPES[hoverBuildType]
-      ? `${TYPES[hoverBuildType].name} · ${TYPES[hoverBuildType].tag}`
-      : '先选器械，再点空基座';
   const hasFactoryOnBoard = game.towers.some((t) => t.type === 'factory');
   document.querySelectorAll('.build-card').forEach((b) => {
     const type = b.dataset.type;
@@ -1239,6 +1199,10 @@ function syncTutorialUI() {
     if (tutorial.stepLabel) $('guide-step').textContent = tutorial.stepLabel;
   }
 
+  if (tutorial.gridHelpTimer > 0 && !dockExpanded && !gridPopoverOpen) {
+    setGridPopover(true);
+  }
+
   if (highlightedEl) {
     highlightedEl.classList.remove('guide-pulse');
     highlightedEl = null;
@@ -1250,15 +1214,6 @@ function syncTutorialUI() {
       el.classList.add('guide-pulse');
       highlightedEl = el;
     }
-  }
-
-  const showControls = tutorial.guideActive && !dockExpanded && !controlsHintDismissed && !document.querySelector('dialog[open]');
-  $('controls-hint').hidden = !showControls;
-
-  const tip = tutorial.activeTip;
-  $('tip-card').hidden = !tip;
-  if (tip) {
-    $('tip-card').innerHTML = `<strong><span>${tip.icon}</span>${tip.title}</strong><div>${tip.body}</div>`;
   }
 }
 
@@ -1397,31 +1352,32 @@ function frame(now) {
     button.style.top = pos.y + 'px';
     button.hidden = pos.x < 0 || pos.x > innerWidth || pos.y < 0 || pos.y > innerHeight;
   }
-  const entryPt = game.map.paths[0].points[0];
-  const a = world.project(entryPt.x, 0.65, entryPt.z);
-  const b = world.project(game.lighthouse.x, 6.2, game.lighthouse.z);
-  const nextPos = world.project(game.lighthouse.x, 4.1, game.lighthouse.z);
-  const towerTop = Math.max(126, b.y);
-  $('entry-label').textContent = game.map.entryLabels?.[0] || '潮汐入口 ↗';
-  $('entry-label').style.left = Math.max(64, Math.min(innerWidth - 64, a.x)) + 'px';
-  $('entry-label').style.top = Math.max(118, Math.min(innerHeight - 92, a.y + 22)) + 'px';
+  const showEntry = game.phase === 'build';
+  const entryEl = $('entry-label');
   const entry2El = $('entry-label-2');
-  if (entry2El) {
-    if (game.map.paths.length > 1) {
-      const entryPt2 = game.map.paths[1].points[0];
-      const a2 = world.project(entryPt2.x, 0.65, entryPt2.z);
-      entry2El.hidden = false;
-      entry2El.textContent = game.map.entryLabels?.[1] || '二号入口 ↖';
-      entry2El.style.left = Math.max(64, Math.min(innerWidth - 64, a2.x)) + 'px';
-      entry2El.style.top = Math.max(118, Math.min(innerHeight - 92, a2.y + 22)) + 'px';
-    } else {
-      entry2El.hidden = true;
+  if (showEntry) {
+    const entryPt = game.map.paths[0].points[0];
+    const a = world.project(entryPt.x, 0.65, entryPt.z);
+    entryEl.hidden = false;
+    entryEl.textContent = game.map.entryLabels?.[0] || '潮汐入口 ↗';
+    entryEl.style.left = Math.max(64, Math.min(innerWidth - 64, a.x)) + 'px';
+    entryEl.style.top = Math.max(96, Math.min(innerHeight - 92, a.y + 22)) + 'px';
+    if (entry2El) {
+      if (game.map.paths.length > 1) {
+        const entryPt2 = game.map.paths[1].points[0];
+        const a2 = world.project(entryPt2.x, 0.65, entryPt2.z);
+        entry2El.hidden = false;
+        entry2El.textContent = game.map.entryLabels?.[1] || '二号入口 ↖';
+        entry2El.style.left = Math.max(64, Math.min(innerWidth - 64, a2.x)) + 'px';
+        entry2El.style.top = Math.max(96, Math.min(innerHeight - 92, a2.y + 22)) + 'px';
+      } else {
+        entry2El.hidden = true;
+      }
     }
+  } else {
+    entryEl.hidden = true;
+    if (entry2El) entry2El.hidden = true;
   }
-  $('tower-label').style.left = Math.max(54, Math.min(innerWidth - 54, b.x)) + 'px';
-  $('tower-label').style.top = towerTop + 'px';
-  $('next').style.left = Math.max(122, Math.min(innerWidth - 122, nextPos.x)) + 'px';
-  $('next').style.top = Math.max(towerTop + 68, Math.min(innerHeight - 130, nextPos.y)) + 'px';
 
   hudTime += dt;
   if (hudTime > 0.1) {

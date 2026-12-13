@@ -91,7 +91,7 @@ export class TutorialController {
     this.highlightPads = this.guideActive ? this.pickStarterPads(game) : [];
     this.highlightSelector = this.guideActive ? '#dock-toggle' : null;
     if (this.guideActive) {
-      this.banner = '敌人即将来袭！点左下角「建造器械」（或按 Shift）选海岸弩炮，点击高亮空基座安装';
+      this.banner = '点左下「建造器械」(Shift) 选海岸弩炮，装到高亮基座';
     }
   }
 
@@ -148,7 +148,7 @@ export class TutorialController {
     if (action === 'keeperLowHp') {
       this.warning = true;
       this.highlightSelector = '#tower-label';
-      this.banner = '小人血量危急（≤15）！快用 WASD 躲进灯塔补血，0 血会白扣 20 零件！';
+      this.banner = '小人残血（≤15）！快用 WASD 回灯塔补血';
       this.bannerTimer = 0;
       return;
     }
@@ -157,7 +157,7 @@ export class TutorialController {
         this.warning = false;
         this.keeperHealed = true;
         this.highlightSelector = null;
-        this.banner = '漂亮！躲进灯塔就能安全补血，补满随时再出战';
+        this.banner = '躲进灯塔即可安全回血，补满随时出战';
         this.bannerTimer = 3.6;
       }
       return;
@@ -165,7 +165,7 @@ export class TutorialController {
     if (action === 'keeperDown') {
       this.warning = true;
       this.highlightSelector = null;
-      this.banner = '小人倒下扣了 20 零件！2 秒后在灯塔复活，下次血量 ≤15 记得提前躲回灯塔';
+      this.banner = '小人倒下扣 20 零件，2 秒后复活，下次残血早回塔';
       this.bannerTimer = 4.5;
       return;
     }
@@ -173,7 +173,7 @@ export class TutorialController {
     if (action === 'keeperOut' && this.stage === 'wave1-keeper' && !this.keeperMoved) {
       this.keeperMoved = true;
       this.warning = false;
-      this.banner = '做得好！小人会自动挥棍造成伤害与轻微踉跄，但挡不住怪物，注意灵活游走';
+      this.banner = '小人自动挥棍补刀但挡不住怪，注意侧面游走';
       this.bannerTimer = 4.0;
       return;
     }
@@ -184,7 +184,7 @@ export class TutorialController {
         this.stepLabel = '1/3 · 开启涨潮';
         this.highlightPads = [];
         this.highlightSelector = '#next';
-        this.banner = '防线已就位！点灯塔上方「准备好，迎接下一波潮水」开启第 1 波涨潮';
+        this.banner = '防线就绪！点右下角「迎接下一波」开始第 1 波';
         this.bannerTimer = 0;
         return;
       }
@@ -194,7 +194,7 @@ export class TutorialController {
           this.stepLabel = '2/3 · 开启涨潮';
           this.highlightPads = [];
           this.highlightSelector = '#next';
-          this.banner = '零件厂已就位！点击开启第 2 波涨潮（本波留意小人血量，残血回灯塔补血）';
+          this.banner = '零件厂就绪！点右下角「迎接下一波」开第 2 波';
           this.bannerTimer = 0;
         } else {
           this.highlightPads = this.pickFactoryPads(game);
@@ -207,9 +207,7 @@ export class TutorialController {
           this.stepLabel = '3/3 · 认识电网';
           this.highlightPads = [];
           this.highlightSelector = '#load-box';
-          this.banner = game.hp < 100
-            ? '看顶部「电网负载」上限已 +3！中继站不占电还能扩容，专供高耗电的电弧塔；灯塔受损可点顶部修复，随后开启第 3 波'
-            : '看顶部「电网负载」上限已 +3！中继站不占电还能扩容，专供电弧塔等主力；点左侧来怪预告或直接开启第 3 波';
+          this.banner = '看顶部电网已 +3！点顶部「电网负载」可查看扩容，随后开第 3 波';
           this.bannerTimer = 0;
         } else {
           this.highlightPads = this.pickFactoryPads(game);
@@ -225,7 +223,7 @@ export class TutorialController {
         this.stepLabel = '1/3 · 操控小人';
         this.highlightPads = [];
         this.highlightSelector = null;
-        this.banner = '第 1 波涨潮：用 WASD / 方向键操控小人外出补刀，站怪前面会被推走，残血记得躲回灯塔！';
+        this.banner = 'WASD 控小人外出补刀，残血（≤15）躲回灯塔补血';
         this.bannerTimer = 0;
         return;
       }
@@ -234,7 +232,7 @@ export class TutorialController {
         this.stepLabel = '2/3 · 保人 & 技能';
         this.highlightPads = [];
         this.highlightSelector = game.level?.overdriveDisabled ? '#beam' : '#overdrive';
-        this.banner = '第 2 波涨潮：小人残血（≤15）务必躲回灯塔补血（0血扣20零件）；也可按 O 开「守望超频」';
+        this.banner = '残血回灯塔补血；可按 O 开右下角「守望超频」';
         this.bannerTimer = 0;
         return;
       }
@@ -243,7 +241,7 @@ export class TutorialController {
         this.stepLabel = '3/3 · 毕业实战';
         this.highlightPads = [];
         this.highlightSelector = null;
-        this.banner = '第 3 波毕业实战：自由搭配防线、灯塔技能与小人拉扯回血，赢下本波即完成指导！';
+        this.banner = '第 3 波实战：自由搭配防线、技能与小人，赢下即毕业';
         this.bannerTimer = 4.5;
         return;
       }
@@ -253,7 +251,7 @@ export class TutorialController {
       this.skillUsed = true;
       if (!this.warning) {
         this.highlightSelector = null;
-        this.banner = '灯塔守望之力已激活！火力与控制瞬间拉满';
+        this.banner = '灯塔技能已激活！火力瞬间拉满';
         this.bannerTimer = 3.2;
       }
       return;
@@ -264,7 +262,7 @@ export class TutorialController {
       this.stage = 'start-wave3';
       this.stepLabel = '3/3 · 毕业实战';
       this.highlightSelector = '#next';
-      this.banner = '准备完毕！开启第 3 波毕业实战，综合运用防线、零件厂与小人拉扯赢下本波';
+      this.banner = '准备完毕！点右下角「迎接下一波」开启第 3 波';
       this.bannerTimer = 0;
       return;
     }
@@ -274,7 +272,7 @@ export class TutorialController {
       this.stage = 'start-wave3';
       this.stepLabel = '3/3 · 毕业实战';
       this.highlightSelector = '#next';
-      this.banner = '已掌握电网扩容！点击开启第 3 波毕业实战，综合运用防线、零件厂与小人拉扯';
+      this.banner = '准备完毕！点右下角「迎接下一波」开启第 3 波';
       this.bannerTimer = 0;
       return;
     }
@@ -287,13 +285,13 @@ export class TutorialController {
           this.stepLabel = '2/3 · 零件厂经营';
           this.highlightPads = this.pickFactoryPads(game);
           this.highlightSelector = '#dock-toggle';
-          this.banner = '零件厂不打怪，但每守完一波都会自动产零件（8→24→48→80），建议造在安全后排！';
+          this.banner = '造 1 座「零件厂」在安全后排，每守完一波自动产零件';
         } else {
           this.stage = 'start-wave2';
           this.stepLabel = '2/3 · 开启涨潮';
           this.highlightPads = [];
           this.highlightSelector = '#next';
-          this.banner = '零件厂已运转！点击开启第 2 波涨潮（本波留意小人血量，残血回灯塔补血）';
+          this.banner = '零件厂就绪！点右下角「迎接下一波」开第 2 波';
         }
         this.bannerTimer = 0;
         return;
@@ -304,7 +302,7 @@ export class TutorialController {
           this.stepLabel = '3/3 · 中继站扩容';
           this.highlightPads = this.pickFactoryPads(game);
           this.highlightSelector = '#dock-toggle';
-          this.banner = '中继站不耗电，反而能给电网扩容 +3 电力（供高耗电的电弧塔使用）！点高亮空基座装 1 座中继站';
+          this.banner = '装 1 座「中继站」（0 耗电并扩容 +3 电力上限）';
           this.bannerTimer = 0;
           return;
         }
@@ -314,10 +312,10 @@ export class TutorialController {
         this.bannerTimer = 0;
         if (game.hp < 100) {
           this.highlightSelector = '#repair';
-          this.banner = '灯塔受损了！点顶部「修复灯塔」（30 零件 +15%），再看左侧来怪预告升级或搭配渔网/迫击炮';
+          this.banner = '灯塔受损！点顶部「修复」（◇30），再开第 3 波';
         } else {
           this.highlightSelector = '#enemy-forecast';
-          this.banner = '先看左侧来怪预告搭配渔网/迫击炮，点已有器械可升级；灯塔受损时可随时花 30 零件修复';
+          this.banner = '点左侧来怪可看属性，点已有塔可升级，随后开第 3 波';
         }
         return;
       }
