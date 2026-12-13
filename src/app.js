@@ -161,10 +161,26 @@ function showHoverTip(text, clientX, clientY) {
   tip.hidden = false;
 }
 
+function showPadHoverTip(padId, clientX, clientY) {
+  if (padId === null || padId === undefined || game.aiming || document.querySelector('dialog[open]')) {
+    hideHoverTip();
+    return;
+  }
+  const tower = game.towers.find((t) => t.pad === padId);
+  showHoverTip(
+    tower
+      ? `${TYPES[tower.type].name} Lv${tower.level} · 点击查看 / 升级 / 拆除`
+      : `空基座 #${padId + 1} · 点击选中并安装器械（Shift 展开建造栏）`,
+    clientX,
+    clientY,
+  );
+}
+
 function setDockExpanded(open) {
   dockExpanded = !!open;
   $('build-dock').classList.toggle('collapsed', !dockExpanded);
   $('dock-toggle').hidden = dockExpanded;
+  document.body.classList.toggle('dock-open', dockExpanded);
 }
 setDockExpanded(false);
 
@@ -207,6 +223,20 @@ $('pad-controls').addEventListener('click', (e) => {
   }
   selectPad(Number(b.dataset.pad));
 });
+$('pad-controls').addEventListener('pointermove', (e) => {
+  const b = e.target.closest('[data-pad]');
+  if (!b) {
+    hideHoverTip();
+    return;
+  }
+  const padId = Number(b.dataset.pad);
+  hover = padId;
+  if (buildType && !game.towers.some((t) => t.pad === padId)) {
+    world.showRange(padId, buildType);
+  }
+  showPadHoverTip(padId, e.clientX, e.clientY);
+});
+$('pad-controls').addEventListener('pointerleave', hideHoverTip);
 
 for (const el of document.querySelectorAll('header,footer,#selection,#dock-toggle,#guide-banner,#controls-hint,#next,#open-draft-btn')) {
   el.addEventListener('click', (e) => e.stopPropagation());
@@ -270,9 +300,15 @@ $('segments').innerHTML = Array.from({ length: 10 }, () => '<i></i>').join('');
 $('build-list').innerHTML = Object.entries(TYPES)
   .map(
     ([id, t], i) =>
-      `<button class="build-card" data-type="${id}" title="${t.name}：${t.tag}；价格${t.cost}；负载${t.load}"><span class="key">${i + 1}</span><span class="glyph">${t.icon}</span><strong>${t.name}</strong><small>${t.tag}</small><small class="cost">◇ ${t.cost}　ϟ ${t.load}</small></button>`,
+      `<button class="build-card" data-type="${id}" title="${t.name}：${t.tag}；价格${t.cost}；${id === 'relay' ? '供电 +3（不耗电）' : `负载 ${t.load}`}"><span class="key">${i + 1}</span><span class="glyph">${t.icon}</span><strong>${t.name}</strong><small>${t.tag}</small><small class="cost">◇ ${t.cost}　${id === 'relay' ? '供电 +3' : `ϟ ${t.load}`}</small></button>`,
   )
   .join('');
+
+$('load-box').onclick = () => {
+  tutorial.onAction('gridAck', game);
+  toast(`当前电网 ${game.load}/${game.capacity}：攻击塔消耗电力，中继站不耗电并每级扩容 +3 电力上限`);
+  syncTutorialUI();
+};
 
 function choose(type) {
   if (!game.canManage) {
@@ -291,6 +327,8 @@ function choose(type) {
   game.cancelAim();
   buildType = type;
   if (selected !== null && game.towers.some((t) => t.pad === selected)) selected = null;
+  tutorial.checkTips(game, 'inspect', { type });
+  syncTutorialUI();
   refresh();
   toast(`${TYPES[type].name}：选择沿路空基座`);
 }
@@ -309,20 +347,27 @@ $('build-list').addEventListener('mouseover', (e) => {
         ? `${TYPES[hoverBuildType].name} · ${TYPES[hoverBuildType].tag}`
         : '先选器械，再点空基座';
     }
+    refreshLoadPreview();
   }
 });
 $('build-list').addEventListener('mouseout', (e) => {
   if (!$('build-list').contains(e.relatedTarget)) {
     hoverBuildType = null;
     if (!buildType) $('build-hint').textContent = '先选器械，再点空基座';
+    refreshLoadPreview();
   }
 });
 
 function selectPad(pad) {
   selected = pad;
   const tower = game.towers.find((t) => t.pad === pad);
-  if (tower) buildType = null;
-  else if (!dockExpanded) setDockExpanded(true);
+  if (tower) {
+    buildType = null;
+    tutorial.checkTips(game, 'inspect', { type: tower.type });
+    syncTutorialUI();
+  } else if (!dockExpanded) {
+    setDockExpanded(true);
+  }
   refresh();
 }
 
@@ -343,14 +388,7 @@ $('world').addEventListener('pointermove', (e) => {
 
   if (!game.aiming && !document.querySelector('dialog[open]')) {
     if (hover !== null) {
-      const tower = game.towers.find((t) => t.pad === hover);
-      showHoverTip(
-        tower
-          ? `${TYPES[tower.type].name} Lv${tower.level} · 点击查看 / 升级 / 拆除`
-          : `空基座 #${hover + 1} · 点击选中并安装器械（Shift 展开建造栏）`,
-        e.clientX,
-        e.clientY,
-      );
+      showPadHoverTip(hover, e.clientX, e.clientY);
     } else if (Math.hypot(p.x - game.lighthouse.x, p.z - game.lighthouse.z) <= 1.7) {
       showHoverTip('守望灯塔 · 小人躲入可快速补血；受损可点顶部修复', e.clientX, e.clientY);
     } else {
@@ -477,11 +515,24 @@ function selection() {
         detailLine = `波中升级：本波仍按 Lv${activeLv}（+${activeOut}）结算，下波起 +${displayOutput}${bonusSuffix}`;
       }
     }
-    panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? `LEVEL ${t.level} / ${limit}` : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${title}</h2><p>${desc}</p><div class="stats"><span>每波产出<b>+${displayOutput}</b></span><span>负载<b>${fStats.load}</b></span><span>${t ? '累计产出' : '价格'}<b>${t ? '+' + (t.produced || 0) : fStats.cost}</b></span></div>${t ? `<p>累计付费 ${t.invested} 零件 · 回收 ${sellValue(t)}<br>${detailLine}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '安装后不参与战斗，每守完一波自动发放零件。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装${title}<span>◇ ${fStats.cost}</span></button>`}`;
+    panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? `LEVEL ${t.level} / ${limit}` : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${title}</h2><p>${desc}</p><div class="stats"><span>每波产出<b>+${displayOutput}</b></span><span>负载<b>${fStats.load}</b></span><span>${t ? '累计产出' : '价格'}<b>${t ? '+' + (t.produced || 0) : fStats.cost}</b></span></div><div class="tower-callout">每局限建 1 座，拆除返还 85% 但本局不可重建；建在后排安全位收益最高。</div>${t ? `<p>累计付费 ${t.invested} 零件 · 回收 ${sellValue(t)}<br>${detailLine}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '安装后不参与战斗，每守完一波自动发放零件。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装${title}<span>◇ ${fStats.cost}</span></button>`}`;
     return;
   }
 
-  panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? 'LEVEL ' + t.level : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${s.name}</h2><p>${s.tag}${type === 'net' ? ' · 离开范围按分支滞留；多个减速取最强值。' : type === 'relay' ? ' · 每级+3电力，并在夜战提供照明视野。' : ''}</p><div class="stats"><span>射程<b>${s.range.toFixed(1)}</b></span><span>负载<b>${s.load}</b></span><span>${s.damage ? '伤害' : '价格'}<b>${Math.round(s.damage || s.cost)}</b></span></div>${t ? `<p>累计付费 ${t.invested} 零件 · 回收 ${sellValue(t)}<br>${s.damage ? '攻击间隔 ' + s.interval.toFixed(2) + '秒 · 射击 ' + t.shots + (t.jammed ? ' · <b style="color:#df88d1">受干扰</b>' : '') : type === 'net' ? '持续减速控制，不受超频影响' : '拆除不能导致电网过载'}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '安装后自动工作，不阻挡道路。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装${s.name}<span>◇ ${s.cost}</span></button>`}`;
+  let statsHtml = `<span>射程<b>${s.range.toFixed(1)}</b></span><span>负载<b>${s.load}</b></span><span>${s.damage ? '伤害' : '价格'}<b>${Math.round(s.damage || s.cost)}</b></span>`;
+  let calloutHtml = '';
+  if (type === 'relay') {
+    statsHtml = `<span>供电<b>+${3 * (t ? t.level : 1)}</b></span><span>耗电<b>0</b></span><span>${t ? '夜战照明' : '价格'}<b>${t ? (DARK.relayRadius + (t.level - 1) * 0.4).toFixed(1) : s.cost}</b></span>`;
+    calloutHtml = '<div class="tower-callout gain">不耗电，反而为全岛电网扩容 +3 电力上限（升级再 +3），供高耗电的电弧塔/迫击炮使用；夜战还可照亮周围敌人。</div>';
+  } else if (type === 'arc') {
+    statsHtml = `<span>射程<b>${s.range.toFixed(1)}</b></span><span>耗电<b>${s.load}</b></span><span>伤害<b>${Math.round(s.damage)}</b></span>`;
+    calloutHtml = `<div class="tower-callout">高耗电连锁主力（占 ${s.load} 电力）：电弧可连锁弹射最多 3 个目标，对护盾敌人效果显著；电力吃紧时请先建中继站扩容。</div>`;
+  } else if (type === 'net') {
+    statsHtml = `<span>射程<b>${s.range.toFixed(1)}</b></span><span>耗电<b>${s.load}</b></span><span>减速<b>${Math.round((s.slow ?? CONFIG.net.slow) * 100)}%</b></span>`;
+    calloutHtml = '<div class="tower-callout warn">0 伤害纯减速控场：自己不打血，请摆在弩炮或电弧塔射程内拖慢敌人；多个减速取最强值且不受超频影响。</div>';
+  }
+
+  panel.innerHTML = `<button class="selection-close" data-action="close" aria-label="关闭器械信息">×</button><span class="eyebrow">${t ? 'LEVEL ' + t.level : 'BUILD POINT ' + String(selected + 1).padStart(2, '0')}</span><h2>${s.name}</h2><p>${s.tag}${type === 'net' ? ' · 离开范围按分支滞留；多个减速取最强值。' : type === 'relay' ? ' · 每级+3电力，并在夜战提供照明视野。' : ''}</p><div class="stats">${statsHtml}</div>${calloutHtml}${t ? `<p>累计付费 ${t.invested} 零件 · 回收 ${sellValue(t)}<br>${s.damage ? '攻击间隔 ' + s.interval.toFixed(2) + '秒 · 射击 ' + t.shots + (t.jammed ? ' · <b style="color:#df88d1">受干扰</b>' : '') : type === 'net' ? '持续减速控制，不受超频影响' : '拆除不能导致电网过载'}</p>${upgradeHtml}` : `<p class="${error ? 'error' : ''}">${error || '安装后自动工作，不阻挡道路。'}</p><button class="primary install" data-action="install" ${error ? 'disabled' : ''}>安装${s.name}<span>◇ ${s.cost}</span></button>`}`;
 }
 
 $('selection').addEventListener('click', (e) => {
@@ -491,23 +542,34 @@ $('selection').addEventListener('click', (e) => {
   const t = game.towers.find((x) => x.pad === selected);
   if (action === 'close') selected = null;
   if (action === 'install') {
+    const padPos = game.pads[selected];
     const r = game.build(buildType, selected);
     toast(r.ok ? `${TYPES[buildType].name}已安装` : r.error);
     if (r.ok) {
+      if (r.tower?.type === 'relay' && padPos) {
+        world.onCue?.({ text: '电网上限 +3', x: padPos.x, y: 1.8, z: padPos.z, color: '#8be6a2' });
+      }
       buildType = null;
       setDockExpanded(false);
       tutorial.onAction('build', game, { tower: r.tower });
+    } else if (r.error?.includes('负载')) {
+      tutorial.checkTips(game, 'loadBlocked');
     }
+    syncTutorialUI();
   }
   if (action === 'upgrade' && t) {
     const r = game.upgrade(t.id);
     if (r.ok) tutorial.onAction('upgrade', game);
+    else if (r.error?.includes('负载')) tutorial.checkTips(game, 'loadBlocked');
+    syncTutorialUI();
     toast(r.ok ? '器械升级完成' : r.error);
   }
   if (action === 'upgrade-branch' && t) {
     const branch = btn.dataset.branch;
     const r = game.upgrade(t.id, branch);
     if (r.ok) tutorial.onAction('upgrade', game);
+    else if (r.error?.includes('负载')) tutorial.checkTips(game, 'loadBlocked');
+    syncTutorialUI();
     const bName = BRANCHES[t.type]?.[branch]?.name || '分支';
     toast(r.ok ? `已专精升级为「${bName}」` : r.error);
   }
@@ -954,6 +1016,36 @@ function showResultModal(type) {
   $('result').showModal();
 }
 
+function refreshLoadPreview() {
+  const preview = $('load-preview');
+  if (!preview) return;
+  const previewType = buildType || hoverBuildType;
+  if (!previewType || !TYPES[previewType]) {
+    preview.hidden = true;
+    preview.className = '';
+    return;
+  }
+  if (previewType === 'relay') {
+    preview.hidden = false;
+    preview.className = 'gain';
+    preview.textContent = '中继站：不耗电 · 上限 +3';
+    return;
+  }
+  const delta = TYPES[previewType].load;
+  if (delta > 0) {
+    const nextLoad = game.load + delta;
+    const over = nextLoad > game.capacity;
+    preview.hidden = false;
+    preview.className = over ? 'over' : 'cost';
+    preview.textContent = over
+      ? `+${delta} 超载 · 请建中继站`
+      : `耗电 +${delta} → ${nextLoad}/${game.capacity}`;
+    return;
+  }
+  preview.hidden = true;
+  preview.className = '';
+}
+
 function refresh() {
   const wave = game.endless ? (game.phase === 'build' ? game.wave + 1 : game.wave) : Math.min(10, game.phase === 'build' ? game.wave + 1 : game.wave || 1);
   const spec = waveSpec(wave, game.level, game.endless);
@@ -996,6 +1088,7 @@ function refresh() {
   $('health-bar').style.background = game.hp <= 30 ? '#e79d7a' : '#a6cb9b';
   $('parts').textContent = game.parts;
   $('load').innerHTML = game.load + ` <span>/ ${game.capacity}</span>`;
+  refreshLoadPreview();
 
   $('phase').textContent =
     game.phase === 'build'

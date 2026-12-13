@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b242b">
   <title>最后的灯塔 · Last Beacon V2.0</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='48'%3E⚓%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="src/style.css">
+  <link rel="stylesheet" href="src/style.css?v=v2.2">
 </head>
 <body>
   <canvas id="world" aria-label="三维海岛塔防战场"></canvas>
@@ -31,9 +31,10 @@
         <small>可用零件</small>
         <strong id="parts">220</strong>
       </div>
-      <div>
+      <div id="load-box" title="电网负载：防御塔消耗电力，中继站不耗电反而扩容 +3 电力上限">
         <small>电网负载</small>
         <strong id="load">3 <span>/ 12</span></strong>
+        <small id="load-preview" hidden></small>
       </div>
     </div>
     <button id="levels-btn" class="pill-btn" aria-label="选择关卡与星级">关卡 1 · ★ 0/18</button>
@@ -148,7 +149,7 @@
     <p>退潮和涨潮时都可安装、升级、拆除及修复，操作不会暂停战斗。3级可选择两条互斥专精分支，配合六关规则与无尽潮汐挑战。</p>
     <div class="help-grid">
       <p><b>01 / 器械与分支</b>Shift 展开/收起左下角建造栏；1–6 选择器械；Lv2 升 Lv3 可选两条专精分支。</p>
-      <p><b>02 / 守塔小人</b>WASD / 方向键自由跑动，靠近怪物自动挥木棍击退；血量≤15请回灯塔躲避并回血；0血扣20零件并在灯塔2秒后复活。</p>
+      <p><b>02 / 守塔小人</b>WASD / 方向键自由跑动，靠近怪物自动挥木棍补刀并轻微踉跄（挡不住怪，站怪前面会被推走）；血量≤15回灯塔躲避回血，0血扣20零件并在灯塔2秒后复活。</p>
       <p><b>03 / 经营与星级</b>每波守住零件厂产 8/24/48/80 零件（限建1座）；30零件修塔15%；1★通关10波，2–3★看完整度与挑战。</p>
       <p><b>04 / 技能与兼容</b>O 超频、F 聚光、Esc 取消；滚轮/双指缩放。若不支持 WebGL 或加 ?view=2d 自动切至 2D 视图。</p>
     </div>
@@ -210,6 +211,6 @@
   </dialog>
 
   <div id="loading">正在抵达海岛…</div>
-  <script type="module" src="src/app.js?v=v2"></script>
+  <script type="module" src="src/app.js?v=v2.2"></script>
 </body>
 </html>

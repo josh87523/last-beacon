@@ -6,10 +6,14 @@ export const TIP_CARDS = Object.freeze({
   shield: { icon: '◈', title: '晶壳护卫', body: '普攻打盾减半，电弧塔与穿甲弩炮可造成 200% 破盾。' },
   healer: { icon: '✚', title: '潮汐祭司', body: '会周期治疗周围友军，寒潮冰网或聚光可将其封印 4 秒。' },
   jammer: { icon: '◌', title: '脉冲水母', body: '靠近防御塔会使其攻速 -35%，请用远程火力优先点杀。' },
-  boss: { icon: '♛', title: '深海漩涡登场', body: '抵塔后每 4 秒撞击灯塔，小人贴脸挥棍也可帮炮塔拖延！' },
+  boss: { icon: '♛', title: '深海漩涡登场', body: '抵塔后每 4 秒撞击灯塔，注意走位在侧面配合炮塔补刀（别站在它正前方会被碾推）！' },
   night: { icon: '☾', title: '夜战视野受限', body: '未照亮的远距敌人无法被锁敌，请开航灯或建造中继站照明。' },
   branch: { icon: '✦', title: 'Lv3 专精就绪', body: 'Lv2 器械点击后可二选一专精分支，大幅改变战术定位。' },
   factory: { icon: '⚙', title: '零件厂已启用', body: '每波守住结算按开波前等级发零件；每局限建 1 座，拆后不可重建。' },
+  relay: { icon: '⌁', title: '中继站 · 不耗电还扩容', body: '占用 0 电力，建成直接给全岛电网 +3 电力上限（升级再 +3），夜战还能照亮周围敌人。' },
+  arc: { icon: 'ϟ', title: '电弧塔 · 高耗电连锁主力', body: '占 4 点电网负载，电弧可连锁弹射 3 个目标并高效破盾；电力吃紧时先建中继站扩容。' },
+  net: { icon: '⌗', title: '潮汐渔网 · 0 伤害纯减速', body: '渔网自己不打伤害，但能减速敌人 40%；请摆在弩炮或电弧塔射程内打配合。' },
+  gridFull: { icon: '⚡', title: '电网负载不足！', body: '强力防御塔需要电力支撑。请建造「中继站」（0 耗电，上限 +3）或点右下角「电网 +6」扩容。' },
   graduation: { icon: '✦', title: '新手指导完成', body: '已掌握核心守望循环！后续新敌人与 Lv3 专精登场时会用轻卡片提示。' },
 });
 
@@ -72,6 +76,7 @@ export class TutorialController {
     this.tipTimer = 0;
     this.banner = null;
     this.bannerTimer = 0;
+    this.gridHelpTimer = 0;
     this.warning = false;
     this.keeperMoved = false;
     this.keeperHealed = false;
@@ -91,7 +96,10 @@ export class TutorialController {
   }
 
   getHighlightSelector({ dockExpanded = false, buildType = null, selected = null } = {}) {
-    if (!this.guideActive) return null;
+    if (!this.guideActive) {
+      if (this.gridHelpTimer > 0) return dockExpanded ? '.build-card[data-type="relay"]' : '#expand';
+      return null;
+    }
     if (this.warning && this.highlightSelector) return this.highlightSelector;
     if (this.stage === 'build-first') {
       if (!dockExpanded) return '#dock-toggle';
@@ -102,6 +110,12 @@ export class TutorialController {
     if (this.stage === 'wave2-factory') {
       if (!dockExpanded) return '#dock-toggle';
       if (buildType !== 'factory') return '.build-card[data-type="factory"]';
+      if (selected !== null) return '#selection [data-action="install"]';
+      return null;
+    }
+    if (this.stage === 'wave3-relay') {
+      if (!dockExpanded) return '#dock-toggle';
+      if (buildType !== 'relay') return '.build-card[data-type="relay"]';
       if (selected !== null) return '#selection [data-action="install"]';
       return null;
     }
@@ -117,6 +131,7 @@ export class TutorialController {
     this.warning = false;
     this.banner = null;
     this.bannerTimer = 0;
+    this.gridHelpTimer = 0;
     this.highlightPads = [];
     this.highlightSelector = null;
   }
@@ -158,7 +173,7 @@ export class TutorialController {
     if (action === 'keeperOut' && this.stage === 'wave1-keeper' && !this.keeperMoved) {
       this.keeperMoved = true;
       this.warning = false;
-      this.banner = '做得好！小人会自动挥棍击退怪物，守住本波就能拿到零件补给';
+      this.banner = '做得好！小人会自动挥棍造成伤害与轻微踉跄，但挡不住怪物，注意灵活游走';
       this.bannerTimer = 4.0;
       return;
     }
@@ -186,6 +201,21 @@ export class TutorialController {
         }
         return;
       }
+      if (this.stage === 'wave3-relay') {
+        if (payload?.tower?.type === 'relay') {
+          this.stage = 'wave3-grid';
+          this.stepLabel = '3/3 · 认识电网';
+          this.highlightPads = [];
+          this.highlightSelector = '#load-box';
+          this.banner = game.hp < 100
+            ? '看顶部「电网负载」上限已 +3！中继站不占电还能扩容，专供高耗电的电弧塔；灯塔受损可点顶部修复，随后开启第 3 波'
+            : '看顶部「电网负载」上限已 +3！中继站不占电还能扩容，专供电弧塔等主力；点左侧来怪预告或直接开启第 3 波';
+          this.bannerTimer = 0;
+        } else {
+          this.highlightPads = this.pickFactoryPads(game);
+        }
+        return;
+      }
     }
 
     if (action === 'start') {
@@ -195,7 +225,7 @@ export class TutorialController {
         this.stepLabel = '1/3 · 操控小人';
         this.highlightPads = [];
         this.highlightSelector = null;
-        this.banner = '第 1 波涨潮：用 WASD / 方向键让小人走出灯塔，靠近怪物会自动挥棍击退！';
+        this.banner = '第 1 波涨潮：用 WASD / 方向键操控小人外出补刀，站怪前面会被推走，残血记得躲回灯塔！';
         this.bannerTimer = 0;
         return;
       }
@@ -239,6 +269,16 @@ export class TutorialController {
       return;
     }
 
+    if ((action === 'gridAck' || action === 'repair' || action === 'upgrade' || action === 'forecast') && this.stage === 'wave3-grid') {
+      this.wave3Prepared = true;
+      this.stage = 'start-wave3';
+      this.stepLabel = '3/3 · 毕业实战';
+      this.highlightSelector = '#next';
+      this.banner = '已掌握电网扩容！点击开启第 3 波毕业实战，综合运用防线、零件厂与小人拉扯';
+      this.bannerTimer = 0;
+      return;
+    }
+
     if (action === 'clear') {
       this.warning = false;
       if (game.wave === 1) {
@@ -259,6 +299,15 @@ export class TutorialController {
         return;
       }
       if (game.wave === 2) {
+        if (!game.towers?.some((t) => t.type === 'relay')) {
+          this.stage = 'wave3-relay';
+          this.stepLabel = '3/3 · 中继站扩容';
+          this.highlightPads = this.pickFactoryPads(game);
+          this.highlightSelector = '#dock-toggle';
+          this.banner = '中继站不耗电，反而能给电网扩容 +3 电力（供高耗电的电弧塔使用）！点高亮空基座装 1 座中继站';
+          this.bannerTimer = 0;
+          return;
+        }
         this.stage = 'wave3-lighthouse';
         this.stepLabel = '3/3 · 修复与策略';
         this.highlightPads = [];
@@ -288,6 +337,17 @@ export class TutorialController {
   }
 
   checkTips(game, eventType = null, eventData = null) {
+    if (eventType === 'inspect') {
+      if (['relay', 'arc', 'net', 'factory'].includes(eventData?.type)) {
+        this.showTip(eventData.type);
+      }
+      return;
+    }
+    if (eventType === 'loadBlocked') {
+      this.showTip('gridFull');
+      this.gridHelpTimer = 4.5;
+      return;
+    }
     if (eventType === 'build' && eventData?.tower?.type === 'factory') {
       this.showTip('factory');
       return;
@@ -323,6 +383,9 @@ export class TutorialController {
         this.banner = null;
         this.warning = false;
       }
+    }
+    if (this.gridHelpTimer > 0) {
+      this.gridHelpTimer = Math.max(0, this.gridHelpTimer - dt);
     }
     if (this.tipTimer > 0) {
       this.tipTimer -= dt;
