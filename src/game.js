@@ -54,7 +54,7 @@ export const KEEPER_CONFIG = Object.freeze({
   furyStaggerDuration: 0.8,
   knockback: 0,
   bossKnockback: 0,
-  contactRange: 1.15,
+  contactRange: 1.05,
   bossContactRange: 1.35,
   pushRange: 0.95,
   bossPushRange: 1.35,

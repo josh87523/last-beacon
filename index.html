@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b242b">
   <title>最后的灯塔 · Last Beacon V2.0</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='50' font-size='48'%3E⚓%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="src/style.css?v=v2.2">
+  <link rel="stylesheet" href="src/style.css?v=v2.3">
 </head>
 <body>
   <canvas id="world" aria-label="三维海岛塔防战场"></canvas>
@@ -211,6 +211,17 @@
   </dialog>
 
   <div id="loading">正在抵达海岛…</div>
-  <script type="module" src="src/app.js?v=v2.2"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "./src/game.js": "./src/game.js?v=v2.3",
+      "./src/roguelite.js": "./src/roguelite.js?v=v2.3",
+      "./src/tutorial.js": "./src/tutorial.js?v=v2.3",
+      "./src/world.js": "./src/world.js?v=v2.3",
+      "./src/fallback2d.js": "./src/fallback2d.js?v=v2.3"
+    }
+  }
+  </script>
+  <script type="module" src="src/app.js?v=v2.3"></script>
 </body>
 </html>
